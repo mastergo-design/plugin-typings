@@ -8,6 +8,8 @@
 
 ### Features
 
+* **typings:** 原型交互 reactions 增量读写（addReaction / updateReaction / removeReaction）与可写 setter ([7028057](https://github.com/mastergo-design/plugin-typings/commit/7028057fb87656c76805a1d4dba6e04cd146d558))
+* **typings:** 页面流程起点 flowStartingPoints 可写与 addFlowStartingPoint ([7028057](https://github.com/mastergo-design/plugin-typings/commit/7028057fb87656c76805a1d4dba6e04cd146d558))
 * **typings:** support gradient stop variable references ([3499bda](https://github.com/mastergo-design/plugin-typings/commit/3499bdab47a9843165e7236c41c3a2f745942265))
 * **typings:** support resolved variable values in getVariables ([e8b4250](https://github.com/mastergo-design/plugin-typings/commit/e8b4250a1ca84e6b27e0ffab3333c407019f6ebf))
 * **typings:** 变量 resolve 一期/二期类型 + variablemodechange 事件 ([d633630](https://github.com/mastergo-design/plugin-typings/commit/d633630387602f4f1bfd66f11092c0ac65c94afb))
