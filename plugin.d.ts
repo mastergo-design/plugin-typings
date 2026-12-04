@@ -1382,8 +1382,20 @@ declare global {
       | 'GRADIENT_RADIAL'
       | 'GRADIENT_ANGULAR'
       | 'GRADIENT_DIAMOND'
+    /**
+     * 渐变尺寸形变。
+     *
+     * 注意：当同时提供 {@link gradientHandlePositions} 时，几何以 handles 为准，本字段被忽略。
+     * 把读出的渐变原样写回时无需同步本字段。
+     */
     readonly transform: Transform
     readonly gradientStops: ReadonlyArray<ColorStop>
+    /**
+     * 渐变轴起止点相对位置。
+     *
+     * 这是渐变几何的**唯一事实源**：与 {@link transform} 同时存在时以本字段为准。
+     * 仅在未提供本字段时，才会从 transform 分解出几何（该路径有损）。
+     */
     readonly gradientHandlePositions?: [
       { x: number; y: number },
       { x: number; y: number }
