@@ -1,3 +1,18 @@
+## [2.19.6](https://github.com/mastergo-design/plugin-typings/compare/v2.19.5...v2.19.6) (2026-12-07)
+
+
+### Bug Fixes
+
+* overrideState/textState 改为可写（补 setter 语义说明） ([b9f6722](https://github.com/mastergo-design/plugin-typings/commit/b9f672218f3acb16235d64f31a8e58779b438a2a))
+
+
+### Features
+
+* add TeamLibraryItem.documentId and getTeamLibraryComponentByKeyAsync typings ([a29cb59](https://github.com/mastergo-design/plugin-typings/commit/a29cb59299db323a8397a87d29ef61c4e536ac14))
+* 实例覆盖位掩码与按类别重置的类型声明 ([9fe36a2](https://github.com/mastergo-design/plugin-typings/commit/9fe36a2615505651bf1bfd018d73ed8e3026c654))
+
+
+
 ## [2.19.5](https://github.com/mastergo-design/plugin-typings/compare/v2.19.4...v2.19.5) (2026-11-19)
 
 
