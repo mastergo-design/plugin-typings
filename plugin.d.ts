@@ -1850,7 +1850,19 @@ declare global {
   type OverflowDirection = 'NONE' | 'HORIZONTAL' | 'VERTICAL' | 'BOTH'
 
   interface ReactionMixin {
-    reactions: ReadonlyArray<Reaction>
+    reactions: Array<Reaction>
+    /**
+     * 新增一条交互，返回带引擎真实 id 的完整对象
+     */
+    addReaction(reaction: Reaction): Reaction
+    /**
+     * 按 id 增量更新一条交互，返回更新后的完整对象
+     */
+    updateReaction(id: string, patch: Partial<Reaction>): Reaction
+    /**
+     * 按 id 删除一条交互
+     */
+    removeReaction(id: string): void
   }
 
   interface OpaqueNodeMixin extends BaseNodeMixin, SceneNodeMixin, ExportMixin {
@@ -1931,9 +1943,13 @@ declare global {
      */
     getExportList(): ReadonlyArray<PageExportItem>
     /**
-     * 原型所有的flow
+     * 原型所有的flow（按本页面返回；写为整体覆盖语义：按 flowId diff 出增/改/删）
      */
-    readonly flowStartingPoints: FlowStartingPoint[]
+    flowStartingPoints: FlowStartingPoint[]
+    /**
+     * 把 Frame 追加为本页面的流程起点（等价 UI 原型面板的 + 按钮）
+     */
+    addFlowStartingPoint(frame: FrameNode): void
     /**
      * 标签,默认'NONE'
      */
@@ -1950,6 +1966,10 @@ declare global {
         | 'isMaskVisible'
         | 'effects'
         | 'effectStyleId'
+        | 'reactions'
+        | 'addReaction'
+        | 'updateReaction'
+        | 'removeReaction'
       >,
       GeometryMixin,
       FrameContainerMixin,
@@ -2383,6 +2403,10 @@ declare global {
       Pick<MinimalBlendMixin, 'opacity'>,
       Omit<MinimalStrokesMixin, 'strokeAlign'> {
     readonly type: 'CONNECTOR'
+    /**
+     * 连线不承载原型交互：原型连线上的交互（跳转/浮层等）挂在起点节点的 reactions 上，
+     * ConnectorNode 自身没有 reactions 属性
+     */
     createText(): TextSublayerNode
     readonly text: TextSublayerNode | null
     cornerRadius?: number
@@ -2458,6 +2482,10 @@ declare global {
     description: string
   }
   interface Reaction {
+    /**
+     * 引擎真实 id，读取时由运行时填充；写入（整体覆盖 setter）时可不传
+     */
+    readonly id?: string
     readonly trigger: Trigger
     readonly action?: Action
   }
