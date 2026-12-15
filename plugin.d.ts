@@ -2311,7 +2311,17 @@ declare global {
      * 要重置的位掩码，十进制或 `0x` 前缀十六进制字符串。
      *
      * 按位指定要重置哪些属性，常见用法是传入 `node.overrideState` 或它的子集。
-     * 使用该字段时不再区分图层级/文本级，两个通道会同时下发同一掩码。
+     * 使用该字段时根节点不再区分图层级/文本级，两个通道会同时下发同一掩码。
+     *
+     * ⚠️ 图层位与文本位共用同一数值空间但语义不同，请勿直接把 `node.overrideState`
+     * 当作「两条通道都要重置的位」使用：
+     * - `0x80`：图层级是 `size`（宽高），文本级是 `textContent`（文本内容）
+     * - `0x01`：图层级是 `name`（图层名），文本级是文本装饰整组样式
+     *
+     * ⚠️ 传 `mask` 时**子树只下发图层位**（`subTextStateStr` 不下发），避免同值文本语义
+     * 误清子层文字覆盖。因此 `mask` 不会重置实例内文字子节点的文本覆盖；
+     * 需要重置子集文字覆盖时，请改用 `categories: ['textContent' | 'textAlign' | 'textColor']`
+     * 或不传参的全量重置。
      */
     mask?: string
     /**
@@ -2321,6 +2331,9 @@ declare global {
      *        `cornerRadius` `fill` `stroke` `effect` `grids` `autolayout`
      * 文本级：`fontSize` `lineHeight` `letterSpacing` `textCase`
      *        `textContent` `textAlign` `textColor`
+     *
+     * 与 `mask` 不同，`categories` 走各自的位表，子树会收到与根节点同源的对应位，
+     * 因此可用于重置子集文字覆盖。
      */
     categories?: string[]
     /**
