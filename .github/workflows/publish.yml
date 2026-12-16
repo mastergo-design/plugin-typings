@@ -28,6 +28,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   publish:
@@ -74,6 +75,10 @@ jobs:
             npm --no-git-tag-version version prerelease --preid=beta
           done
 
+      - name: Get new version number
+        id: get-version
+        run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
+
       - name: Publish to NPM
         run: |
           NPM_TAG=latest
@@ -82,27 +87,42 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      - name: Get new version number
-        id: get-version
-        run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
-
-      - name: Commit version change and tag
+      # master 有分支保护（强制 PR），版本号回写不能直接 push。
+      # 这一步失败不影响已经发出去的 npm 包，但需要人工补 PR。
+      - name: Open release PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.get-version.outputs.version }}
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add package.json yarn.lock package-lock.json
-          git commit -m "chore: release v${{ steps.get-version.outputs.version }}"
-          git tag v${{ steps.get-version.outputs.version }}
-          git push
-          git push --tags
 
-      - name: Create GitHub Release
+          BRANCH="release/v${VERSION}"
+          git checkout -b "$BRANCH"
+          git add package.json yarn.lock package-lock.json
+          git commit -m "chore: release v${VERSION}"
+          git push -u origin "$BRANCH"
+
+          NPM_TAG=latest
+          if [ "${{ inputs.release-type }}" = "beta" ]; then NPM_TAG=beta; fi
+
+          gh pr create \
+            --base master \
+            --head "$BRANCH" \
+            --title "chore: release v${VERSION}" \
+            --body "$(printf '`@mastergo/plugin-typings@%s` 已发布到 npm（tag: %s）。\n\n本 PR 只负责把版本号回写到 master。合并后再打 tag `v%s` 并创建 Release。' "$VERSION" "$NPM_TAG" "$VERSION")"
+
+      - name: Summary
+        if: always()
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.get-version.outputs.version }}
         run: |
-          VERSION="${{ steps.get-version.outputs.version }}"
-          ARGS=(--generate-notes --verify-tag --title "v$VERSION")
-          if [[ "$VERSION" == *beta* ]]; then
-            ARGS+=(--prerelease)
-          fi
-          gh release create "v$VERSION" "${ARGS[@]}"
+          {
+            echo "## 发版结果"
+            echo ""
+            echo "- 版本：\`${VERSION}\`"
+            echo "- npm：已发布"
+            echo "- 版本号回写：见本 job 的 \`Open release PR\` 步骤"
+            echo ""
+            echo "> 如果 \`Open release PR\` 失败，请手动把 package.json 版本号改为 \`${VERSION}\` 并提 PR，然后打 tag \`v${VERSION}\`。"
+          } >> "$GITHUB_STEP_SUMMARY"
