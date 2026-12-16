@@ -112,17 +112,48 @@ jobs:
             --title "chore: release v${VERSION}" \
             --body "$(printf '`@mastergo/plugin-typings@%s` 已发布到 npm（tag: %s）。\n\n本 PR 只负责把版本号回写到 master。合并后再打 tag `v%s` 并创建 Release。' "$VERSION" "$NPM_TAG" "$VERSION")"
 
+      # 尝试自动合并刚开的 PR。
+      # 不用 --auto：本仓库 allow_auto_merge=false，gh 会忽略 --auto 直接立即合并
+      # （实测 2026-12-16），行为不可控。这里显式 --squash，失败不阻断发版。
+      - name: Auto-merge release PR
+        id: automerge
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.get-version.outputs.version }}
+        run: |
+          BRANCH="release/v${VERSION}"
+          # 短暂重试：PR 刚创建时 GitHub 的 mergeable 状态可能还是 UNKNOWN
+          # 不加 --delete-branch：失败时便于排查，且避免 detached HEAD 下的边界问题
+          for i in 1 2 3 4 5; do
+            if gh pr merge "$BRANCH" --squash; then
+              echo "merged=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "第 $i 次合并未成功（可能 mergeable 尚未计算完），3s 后重试…"
+            sleep 3
+          done
+          echo "merged=false" >> "$GITHUB_OUTPUT"
+          echo "::warning::自动合并失败，请手动合并 release/v${VERSION} 后打 tag v${VERSION}"
+
       - name: Summary
         if: always()
         env:
           VERSION: ${{ steps.get-version.outputs.version }}
+          MERGED: ${{ steps.automerge.outputs.merged }}
         run: |
           {
             echo "## 发版结果"
             echo ""
             echo "- 版本：\`${VERSION}\`"
             echo "- npm：已发布"
-            echo "- 版本号回写：见本 job 的 \`Open release PR\` 步骤"
-            echo ""
-            echo "> 如果 \`Open release PR\` 失败，请手动把 package.json 版本号改为 \`${VERSION}\` 并提 PR，然后打 tag \`v${VERSION}\`。"
+            if [ "$MERGED" = "true" ]; then
+              echo "- 版本号回写：已自动合并到 master"
+              echo ""
+              echo "> 仅剩一步：打 tag。\`git checkout master && git pull && git tag v${VERSION} && git push --tags\`"
+            else
+              echo "- 版本号回写：**未自动合并**，需手动合并 \`release/v${VERSION}\`"
+              echo ""
+              echo "> 合并 PR 后执行：\`git tag v${VERSION} && git push --tags\`"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
