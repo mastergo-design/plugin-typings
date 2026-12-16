@@ -1,0 +1,108 @@
+name: Publish to NPM
+
+on:
+  workflow_dispatch:
+    inputs:
+      release-type:
+        description: "Release type"
+        required: true
+        default: "patch"
+        type: "choice"
+        options:
+          - "patch"
+          - "minor"
+          - "major"
+          - "beta"
+      version-increment:
+        description: "Version increment (beta only)"
+        required: false
+        default: "0"
+        type: "choice"
+        options:
+          - "0"
+          - "1"
+          - "2"
+          - "3"
+          - "4"
+          - "5"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Build
+        run: npm run build
+
+      - name: Get current version
+        id: get-current-version
+        run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
+
+      - name: Version update (stable)
+        if: ${{ inputs.release-type == 'patch' || inputs.release-type == 'minor' || inputs.release-type == 'major' }}
+        run: npm version ${{ inputs.release-type }} --no-git-tag-version
+
+      # beta：从「最近的正式版」起步，避免把 beta 号叠加在 beta 上越滚越长
+      - name: Version update (beta - first time)
+        if: ${{ inputs.release-type == 'beta' && !contains(steps.get-current-version.outputs.version, 'beta') }}
+        run: |
+          npm --no-git-tag-version version prerelease --preid=beta
+          for i in $(seq 1 ${{ inputs.version-increment }}); do
+            npm --no-git-tag-version version prerelease --preid=beta
+          done
+
+      - name: Version update (beta - increment)
+        if: ${{ inputs.release-type == 'beta' && contains(steps.get-current-version.outputs.version, 'beta') }}
+        run: |
+          for i in $(seq 1 $((${{ inputs.version-increment }} + 1))); do
+            npm --no-git-tag-version version prerelease --preid=beta
+          done
+
+      - name: Publish to NPM
+        run: |
+          NPM_TAG=latest
+          if [ "${{ inputs.release-type }}" = "beta" ]; then NPM_TAG=beta; fi
+          npm publish --access public --tag "$NPM_TAG"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Get new version number
+        id: get-version
+        run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
+
+      - name: Commit version change and tag
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add package.json yarn.lock package-lock.json
+          git commit -m "chore: release v${{ steps.get-version.outputs.version }}"
+          git tag v${{ steps.get-version.outputs.version }}
+          git push
+          git push --tags
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${{ steps.get-version.outputs.version }}"
+          ARGS=(--generate-notes --verify-tag --title "v$VERSION")
+          if [[ "$VERSION" == *beta* ]]; then
+            ARGS+=(--prerelease)
+          fi
+          gh release create "v$VERSION" "${ARGS[@]}"
