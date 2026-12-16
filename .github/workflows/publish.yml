@@ -82,9 +82,12 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           # 供下游 Tag Release workflow 读取（artifact 传递，避免字符串反查歧义）。
           # 必须写在 workspace 内：upload-artifact 不接受工作区外的路径。
-          # 注意：不要把这个文件加进 .gitignore —— hashFiles() 遵循 .gitignore 规则，
-          # 一旦被忽略，下面的存在性判断就会失败、artifact 不会被上传（已踩过）。
-          echo "$VERSION" > .release-version.txt
+          #
+          # 文件名刻意不用点前缀（别改回 .release-version.txt）：
+          #   upload-artifact v4.4+ 的 include-hidden-files 默认 false，
+          #   以 . 开头的文件会被静默排除，表现为「gate 说存在、上传说找不到」。
+          #   这个文件已经因为「点前缀 + .gitignore + hashFiles」连踩三次。
+          echo "$VERSION" > release-version.txt
           echo "待发布版本：$VERSION"
 
       - name: Publish to NPM
@@ -157,12 +160,12 @@ jobs:
       - name: Upload version for tag job
         if: always()
         run: |
-          if [ -f .release-version.txt ]; then
+          if [ -f release-version.txt ]; then
             echo "UPLOAD=true" >> "$GITHUB_OUTPUT"
-            echo "版本号文件存在，将上传：$(cat .release-version.txt)"
+            echo "版本号文件存在，将上传：$(cat release-version.txt)"
           else
             echo "UPLOAD=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::未找到 .release-version.txt，跳过 artifact 上传（发布可能未走到版本递增）"
+            echo "::warning::未找到 release-version.txt，跳过 artifact 上传（发布可能未走到版本递增）"
           fi
         id: upload-gate
 
@@ -171,7 +174,7 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: release-version
-          path: .release-version.txt
+          path: release-version.txt
           retention-days: 1
 
       - name: Summary

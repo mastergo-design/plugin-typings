@@ -44,7 +44,7 @@ jobs:
         id: resolve
         run: |
           set -euo pipefail
-          F=".artifact/.release-version.txt"
+          F=".artifact/release-version.txt"
           if [ ! -f "$F" ]; then
             echo "::error::未找到版本号文件（发布可能未走到版本递增步骤），跳过打 tag"
             exit 1
