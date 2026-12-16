@@ -82,6 +82,8 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           # 供下游 Tag Release workflow 读取（artifact 传递，避免字符串反查歧义）。
           # 必须写在 workspace 内：upload-artifact 不接受工作区外的路径。
+          # 注意：不要把这个文件加进 .gitignore —— hashFiles() 遵循 .gitignore 规则，
+          # 一旦被忽略，下面的存在性判断就会失败、artifact 不会被上传（已踩过）。
           echo "$VERSION" > .release-version.txt
           echo "待发布版本：$VERSION"
 
@@ -148,10 +150,25 @@ jobs:
       # 把版本号传给 Tag Release workflow。
       # 用 artifact 而非“反查 PR 标题/分支名”的原因：后者在并发发版或多条
       # release 分支并存时会取错版本；artifact 与本次 run 一一绑定。
-      # 只在文件存在时上传：发布若在构建阶段就失败，则没有版本号可传。
+      #
+      # 存在性判断用 shell 的 test -f，不用 hashFiles()：
+      # hashFiles() 遵循 .gitignore 规则，若该文件被忽略则永远匹配不到，
+      # 会导致 artifact 静默不上传、下游 Tag job 报 "Artifact not found"（已踩过）。
       - name: Upload version for tag job
-        if: always() && hashFiles('.release-version.txt') != ''
-        uses: actions/upload-artifact@v4
+        if: always()
+        run: |
+          if [ -f .release-version.txt ]; then
+            echo "UPLOAD=true" >> "$GITHUB_OUTPUT"
+            echo "版本号文件存在，将上传：$(cat .release-version.txt)"
+          else
+            echo "UPLOAD=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未找到 .release-version.txt，跳过 artifact 上传（发布可能未走到版本递增）"
+          fi
+        id: upload-gate
+
+      - name: Upload artifact
+        if: always() && steps.upload-gate.outputs.UPLOAD == 'true'
+        uses: actions/upload-artifact@v5
         with:
           name: release-version
           path: .release-version.txt
