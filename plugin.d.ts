@@ -1745,6 +1745,12 @@ declare global {
     strokeWidthStyleId: string
     paddingStyleId: string
     spacingStyleId: string
+    /**
+     * 自动布局行间距（交叉轴间距 crossAxisSpacing）绑定的变量/样式 id。
+     * 未绑定时为空字符串。与 spacingStyleId（主轴间距）对应。
+     * 老库/旧版本可能缺省（返回 undefined）。
+     */
+    crossSpacingStyleId?: string
     cornerRadiusStyleId: string
 
     /**
