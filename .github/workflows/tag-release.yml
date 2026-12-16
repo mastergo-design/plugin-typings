@@ -33,7 +33,7 @@ jobs:
       # 版本号从 publish.yml 上传的 artifact 读取，与具体 run 一一绑定，
       # 不做「按 PR 标题/分支名反查」（并发发版时会取错）。
       - name: Download version
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           name: release-version
           run-id: ${{ github.event.workflow_run.id }}
