@@ -1,0 +1,153 @@
+name: Tag Release
+
+# 由 publish.yml 完成后自动触发，负责打 tag 与建 GitHub Release。
+#
+# 为什么不在 publish.yml 里直接做，而是拆成独立 workflow：
+#   1. tag 必须打在「已包含正确版本号」的 commit 上，而那个 commit 要等 release PR
+#      合并后才进 master。拆出来后可以独立等待 PR 合并，不占用发布 job 的时长。
+#   2. 独立 workflow = 独立 GITHUB_TOKEN，不受「token 推 tag 不触发下游」限制
+#      （当前仓库没有 tag 触发的 workflow，但保留这个正确性更安全）。
+#   3. 有独立的失败重跑入口：PR 被人工延迟合并不至于把发布 job 拖成超时失败。
+on:
+  workflow_run:
+    workflows: ["Publish to NPM"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: read
+  actions: read
+
+jobs:
+  tag:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      # checkout 必须在下载 artifact 之前：
+      # actions/checkout 默认 clean:true 会清空工作区，后置会删掉已下载的文件。
+      - uses: actions/checkout@v5
+        with:
+          ref: master
+          fetch-depth: 0
+
+      # 版本号从 publish.yml 上传的 artifact 读取，与具体 run 一一绑定，
+      # 不做「按 PR 标题/分支名反查」（并发发版时会取错）。
+      - name: Download version
+        uses: actions/download-artifact@v4
+        with:
+          name: release-version
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .artifact
+
+      - name: Read version
+        id: resolve
+        run: |
+          set -euo pipefail
+          F=".artifact/.release-version.txt"
+          if [ ! -f "$F" ]; then
+            echo "::error::未找到版本号文件（发布可能未走到版本递增步骤），跳过打 tag"
+            exit 1
+          fi
+          VERSION=$(tr -d '[:space:]' < "$F")
+          if [ -z "$VERSION" ]; then
+            echo "::error::artifact 中版本号为空"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "版本号：$VERSION"
+
+      # 等版本号 commit 进入 master。
+      # publish.yml 里已尝试自动合并，通常到这一步已经 MERGED；此循环兜住时序，
+      # 也覆盖「自动合并失败、用户随后手动合并」的情况。
+      - name: Wait for merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          BRANCH="release/v${VERSION}"
+
+          # 该分支可能从未成功创建（发布早期失败），直接跳过等待
+          if ! gh pr view "$BRANCH" --repo "$REPO" --json state >/dev/null 2>&1; then
+            echo "::warning::未找到 $BRANCH 对应的 PR，跳过合并等待"
+            exit 0
+          fi
+
+          for i in $(seq 1 40); do
+            STATE=$(gh pr view "$BRANCH" --repo "$REPO" --json state --jq .state 2>/dev/null || echo "UNKNOWN")
+            case "$STATE" in
+              MERGED)
+                echo "PR 已合并"
+                exit 0
+                ;;
+              CLOSED)
+                echo "::error::release PR 被关闭而非合并，无法打 tag"
+                exit 1
+                ;;
+              *)
+                echo "PR 状态：$STATE（第 $i 次），10s 后重试…"
+                sleep 10
+                ;;
+            esac
+          done
+
+          echo "::error::等待 PR 合并超时（约 6-7 分钟）。请确认后手动执行 git tag v${VERSION} && git push --tags"
+          exit 1
+
+      # 打 annotated tag，与历史 tag（v2.19.x）保持一致。
+      # 幂等：tag 已存在则跳过，支持失败后重跑。
+      - name: Create and push tag
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION}"
+
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+
+          if git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
+            echo "tag $TAG 已存在于远端，跳过"
+            exit 0
+          fi
+
+          git tag -a "$TAG" -m "$TAG"
+          git push origin "$TAG"
+          echo "已创建并推送 tag $TAG"
+
+      # GitHub Release。beta 版本标记为 prerelease。
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION}"
+
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $TAG 已存在，跳过"
+            exit 0
+          fi
+
+          ARGS=(--verify-tag --title "$TAG" --generate-notes)
+          if [[ "$VERSION" == *beta* ]]; then
+            ARGS+=(--prerelease)
+          fi
+          gh release create "$TAG" "${ARGS[@]}"
+          echo "已创建 Release $TAG"
+
+      - name: Summary
+        if: always()
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          {
+            echo "## Tag 结果"
+            echo ""
+            echo "- 版本：\`${VERSION}\`"
+            gh release view "v${VERSION}" --repo "${{ github.repository }}" \
+              --json url --jq '"- Release：\(.url)"' 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"

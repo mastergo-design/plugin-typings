@@ -7,3 +7,8 @@ dist
 .ai/
 
 .specstory
+
+# CI 发版流程在 job 间传递版本号的临时文件 / artifact 落地目录
+.release-version.txt
+.artifact/
+
