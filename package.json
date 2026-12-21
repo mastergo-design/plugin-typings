@@ -1,6 +1,6 @@
 {
   "name": "@mastergo/plugin-typings",
-  "version": "2.19.8",
+  "version": "2.19.9",
   "description": "MasterGo插件API声明文件",
   "type": "module",
   "main": "",
