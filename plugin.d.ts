@@ -2559,6 +2559,8 @@ declare global {
     | 'MOUSE_DOWN'
     | 'MOUSE_UP'
     | 'AFTER_DELAY'
+    | 'DBL_CLICK'
+    | 'RIGHT_CLICK'
 
   interface ArcData {
     /**
